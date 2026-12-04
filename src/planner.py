@@ -183,6 +183,8 @@ def load_tasks(path: str | Path) -> list[Task]:
     except yaml.YAMLError as exc:
         raise ValueError(f"Ошибка разбора YAML в {file_path}: {exc}") from exc
     return parse_tasks(data)
+
+
 def rank_tasks(tasks: list[Task], reference: date) -> list[RankedTask]:
     """Фильтрует активные задачи и сортирует их по убыванию приоритета."""
     ranked: list[RankedTask] = []
@@ -393,6 +395,8 @@ function downloadIcs() {
 }
 renderAll();
 """
+
+
 def render_html(
     ranked: list[RankedTask],
     week_plan: list[dict[str, Any]],
@@ -536,9 +540,7 @@ def generate_artifacts(
     (out_path / "study_plan.html").write_text(
         render_html(ranked, week_plan, reference), encoding="utf-8"
     )
-    (out_path / "deadlines.ics").write_bytes(
-        render_ics(ranked, moment).encode("utf-8")
-    )
+    (out_path / "deadlines.ics").write_bytes(render_ics(ranked, moment).encode("utf-8"))
     (out_path / "plan_summary.json").write_text(
         json.dumps(summary_payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
