@@ -129,9 +129,10 @@ def parse_tasks(payload: Any) -> list[Task]:
     for idx, item in enumerate(raw_tasks, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"Задача #{idx} должна быть словарём")
-        for field in required:
-            if field not in item:
-                raise ValueError(f"В задаче #{idx} отсутствует поле '{field}'")
+        missing = [field for field in required if field not in item]
+        if missing:
+            raise ValueError(f"В задаче #{idx} отсутствуют поля: {', '.join(missing)}")
+
 
         subject = str(item["subject"]).strip()
         title = str(item["title"]).strip()
@@ -342,3 +343,109 @@ def render_html(
         f"{''.join(day_blocks)}\n"
         "\x3c/body>\n\x3c/html>\n"
     )
+def generate_artifacts(
+    tasks: list[Task],
+    output_dir: str | Path,
+    today: date | None = None,
+    generated_at: datetime | None = None,
+    daily_hours: float = DEFAULT_DAILY_HOURS,
+) -> dict[str, Any]:
+    """Считает план и записывает четыре артефакта в output_dir."""
+    moment = (generated_at or datetime.now(UTC)).astimezone(UTC)
+    reference = today or date.today()
+    ranked = rank_tasks(tasks, reference)
+    week_plan = build_week_plan(ranked, reference, daily_hours=daily_hours)
+
+    out_path = Path(output_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    status_counts = {
+        STATUS_OVERDUE: sum(1 for item in ranked if item.urgency == STATUS_OVERDUE),
+        STATUS_BURNING: sum(1 for item in ranked if item.urgency == STATUS_BURNING),
+        STATUS_PLANNED: sum(1 for item in ranked if item.urgency == STATUS_PLANNED),
+    }
+
+    summary_payload: dict[str, Any] = {
+        "project": PROJECT_NAME,
+        "generated_at": moment.isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "reference_date": reference.isoformat(),
+        "task_count": len(tasks),
+        "active_task_count": len(ranked),
+        "status_counts": status_counts,
+        "tasks": [
+            {
+                "subject": item.subject,
+                "title": item.title,
+                "due": item.due.isoformat(),
+                "days_left": item.days_left,
+                "hours": item.hours,
+                "weight": item.weight,
+                "score": item.score,
+                "urgency": item.urgency,
+            }
+            for item in ranked
+        ],
+        "week_plan": week_plan,
+    }
+
+    manifest_payload: dict[str, Any] = {
+        "project": PROJECT_NAME,
+        "generated_at": summary_payload["generated_at"],
+        "reference_date": reference.isoformat(),
+        "task_count": len(tasks),
+        "active_task_count": len(ranked),
+        "files": list(ARTIFACT_FILES),
+    }
+
+    (out_path / "study_plan.html").write_text(
+        render_html(ranked, week_plan, reference), encoding="utf-8"
+    )
+    (out_path / "deadlines.ics").write_bytes(
+        render_ics(ranked, moment).encode("utf-8")
+    )
+    (out_path / "plan_summary.json").write_text(
+        json.dumps(summary_payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    (out_path / "manifest.json").write_text(
+        json.dumps(manifest_payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return manifest_payload
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Точка входа CLI."""
+    parser = argparse.ArgumentParser(description="Планировщик студенческих дедлайнов")
+    parser.add_argument("--input", required=True, help="Путь к YAML со списком задач")
+    parser.add_argument("--output", required=True, help="Каталог для артефактов")
+    parser.add_argument("--today", default=None, help="Опорная дата YYYY-MM-DD")
+    parser.add_argument(
+        "--daily-hours",
+        type=float,
+        default=DEFAULT_DAILY_HOURS,
+        help="Максимум учебных часов в день",
+    )
+    args = parser.parse_args(argv)
+
+    try:
+        reference = date.fromisoformat(args.today) if args.today else date.today()
+        tasks = load_tasks(args.input)
+        manifest = generate_artifacts(
+            tasks,
+            args.output,
+            today=reference,
+            daily_hours=args.daily_hours,
+        )
+    except ValueError as exc:
+        print(f"ОШИБКА: {exc}", file=sys.stderr)
+        return 1
+
+    active = manifest["active_task_count"]
+    total = manifest["task_count"]
+    print(f"[{PROJECT_NAME}] Файлов: {len(manifest['files'])} ({active}/{total})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
