@@ -47,7 +47,7 @@ Workflow **01 - Quality CI**: https://github.com/Ksenia-chop/student-deadline-pl
 
 Workflow **02 - Project CI**: https://github.com/Ksenia-chop/student-deadline-planner/actions/workflows/02-project.yml
 
-Ссылка на успешный запуск: `<ВСТАВИТЬ_ССЫЛКУ_НА_ЗАПУСК_PROJECT_CI>`
+Ссылка на успешный запуск: `https://github.com/Ksenia-chop/student-deadline-planner/actions/runs/47389470194`
 
 Запускается при `push` в `main` с изменениями в `data/**` или `src/**`,
 а также вручную (`Run workflow`). Состоит из двух job'ов:
