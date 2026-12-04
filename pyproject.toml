@@ -1,1 +1,29 @@
+[project]
+name = "student-deadline-planner"
+version = "1.0.0"
+description = "Умный трекер дедлайнов и анти-хвост планировщик студента"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6.0.1,<7.0"]
 
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+src = ["src", "scripts", "tests"]
+exclude = [".git", ".venv", "venv", "dist", "reports", "received"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"
