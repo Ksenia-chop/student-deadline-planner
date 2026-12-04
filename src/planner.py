@@ -133,7 +133,6 @@ def parse_tasks(payload: Any) -> list[Task]:
         if missing:
             raise ValueError(f"В задаче #{idx} отсутствуют поля: {', '.join(missing)}")
 
-
         subject = str(item["subject"]).strip()
         title = str(item["title"]).strip()
         if not subject or not title:
@@ -177,6 +176,8 @@ def load_tasks(path: str | Path) -> list[Task]:
     except yaml.YAMLError as exc:
         raise ValueError(f"Ошибка разбора YAML в {file_path}: {exc}") from exc
     return parse_tasks(data)
+
+
 def rank_tasks(tasks: list[Task], reference: date) -> list[RankedTask]:
     """Фильтрует активные задачи и сортирует их по убыванию приоритета."""
     ranked: list[RankedTask] = []
@@ -343,6 +344,8 @@ def render_html(
         f"{''.join(day_blocks)}\n"
         "\x3c/body>\n\x3c/html>\n"
     )
+
+
 def generate_artifacts(
     tasks: list[Task],
     output_dir: str | Path,
@@ -400,9 +403,7 @@ def generate_artifacts(
     (out_path / "study_plan.html").write_text(
         render_html(ranked, week_plan, reference), encoding="utf-8"
     )
-    (out_path / "deadlines.ics").write_bytes(
-        render_ics(ranked, moment).encode("utf-8")
-    )
+    (out_path / "deadlines.ics").write_bytes(render_ics(ranked, moment).encode("utf-8"))
     (out_path / "plan_summary.json").write_text(
         json.dumps(summary_payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
