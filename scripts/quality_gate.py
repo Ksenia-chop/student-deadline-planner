@@ -14,7 +14,7 @@ import sys
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 PROJECT_NAME = "student-deadline-planner"
@@ -112,7 +112,7 @@ def build_report(results: Sequence[dict[str, object]]) -> dict[str, object]:
     failed = [item for item in results if item["status"] == "FAIL"]
     return {
         "project": PROJECT_NAME,
-        "generated_at": datetime.now(timezone.utc)
+        "generated_at": datetime.now(UTC)
         .isoformat(timespec="seconds")
         .replace("+00:00", "Z"),
         "status": "failed" if failed else "passed",
