@@ -13,8 +13,8 @@ import html
 import json
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from dataclasses import asdict, dataclass
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -525,29 +525,10 @@ def build_week_plan(
     return days
 
 
-def task_to_dict(task: Task) -> dict[str, Any]:
-    """Сериализует задачу для JSON-сводки."""
-    return {
-        "subject": task.subject,
-        "title": task.title,
-        "due": task.due.isoformat(),
-        "hours": task.hours,
-        "weight": task.weight,
-        "status": task.status,
-        "urgency": task.urgency,
-        "days_left": task.days_left,
-        "priority": task.priority,
-    }
-
-
-def _as_utc(moment: datetime) -> datetime:
-    if moment.tzinfo is None:
-        return moment.replace(tzinfo=timezone.utc)
-    return moment.astimezone(timezone.utc)
-
-
 def _utc_iso(moment: datetime) -> str:
-    return _as_utc(moment).isoformat(timespec="seconds").replace("+00:00", "Z")
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return moment.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def build_summary(
@@ -584,7 +565,7 @@ def build_summary(
         "scheduled_hours": scheduled,
         "unscheduled_hours": unscheduled,
         "status_counts": counts,
-        "tasks": [task_to_dict(task) for task in active],
+        "tasks": [asdict(task) for task in active],
         "week_plan": list(week_plan),
     }
 
@@ -620,7 +601,7 @@ def _fold_ics_line(line: str, limit: int = 75) -> str:
 
 def render_ics(tasks: Sequence[Task], generated_at: datetime) -> str:
     """Формирует валидный файл календаря iCalendar со всеми дедлайнами."""
-    stamp = _as_utc(generated_at).strftime("%Y%m%dT%H%M%SZ")
+    stamp = generated_at.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
@@ -880,7 +861,7 @@ def generate_artifacts(
     generated_at: datetime | None = None,
 ) -> dict[str, Any]:
     """Считает план и записывает четыре артефакта в output_dir."""
-    moment = generated_at or datetime.now(timezone.utc)
+    moment = generated_at or datetime.now(UTC)
     reference = today or date.today()
     active = rank_tasks(tasks, reference)
     week_plan = build_week_plan(active, reference, daily_hours)
