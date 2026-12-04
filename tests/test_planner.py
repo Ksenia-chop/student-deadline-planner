@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -69,7 +69,7 @@ def write_yaml(tmp_path: Path, content: str) -> Path:
 
 def test_priority_grows_with_urgency() -> None:
     urgent = planner.priority_score(5.0, 4.0, 0)
-        soon = planner.priority_score(5.0, 4.0, 5)
+    soon = planner.priority_score(5.0, 4.0, 5)
     later = planner.priority_score(5.0, 4.0, 20)
     assert urgent > soon > later
 
@@ -140,9 +140,7 @@ def test_load_tasks_reads_yaml(tmp_path: Path) -> None:
     ],
     ids=["empty-list", "not-a-list", "no-tasks-key", "wrong-key", "empty-doc"],
 )
-def test_load_tasks_rejects_broken_structure(
-    tmp_path: Path, payload: str
-) -> None:
+def test_load_tasks_rejects_broken_structure(tmp_path: Path, payload: str) -> None:
     path = write_yaml(tmp_path, payload)
     with pytest.raises(ValueError):
         planner.load_tasks(path)
@@ -273,7 +271,9 @@ def test_manifest_has_no_placeholder(
     assert data["project"] == "student-deadline-planner"
 
 
-def test_ics_is_valid_calendar(artifacts: tuple[Path, dict[str, object]]) -> None:
+def test_ics_is_valid_calendar(
+    artifacts: tuple[Path, dict[str, object]],
+) -> None:
     output, _ = artifacts
     text = (output / "deadlines.ics").read_bytes().decode("utf-8")
     assert text.startswith("BEGIN:VCALENDAR")
@@ -326,4 +326,4 @@ def test_cli_failure_on_empty_tasks(
     target = tmp_path / "out"
     code = planner.main(["--input", str(source), "--output", str(target)])
     assert code == 1
-    assert "ОШИБКА" in capsys.readouterr().err 
+    assert "ОШИБКА" in capsys.readouterr().err
