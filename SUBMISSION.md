@@ -1,10 +1,9 @@
 # SUBMISSION 
-
-**Студент:** Ксения Шаньгина
-**Проект:** Умный трекер дедлайнов и анти-хвост планировщик студента
-**Репозиторий:** https://github.com/Ksenia-chop/student-deadline-planner
-**Основная ветка:** `main`
-**Стек:** Python 3.11, PyYAML, ruff, pytest, GitHub Actions
+- **Студент:** Ксения Шаньгина
+- **Проект:** Умный трекер дедлайнов и анти-хвост планировщик студента
+- **Репозиторий:** https://github.com/Ksenia-chop/student-deadline-planner
+- **Основная ветка:** `main`
+- **Стек:** Python 3.11, PyYAML, ruff, pytest, GitHub Actions
 
 ## 1. Где что лежит
 
