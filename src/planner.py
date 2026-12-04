@@ -369,7 +369,11 @@ function addTask(e) {
 }
 
 function delTask(idx) { tasks.splice(idx, 1); renderAll(); }
-function resetTasks() { localStorage.removeItem(KEY); tasks = [...INIT_TASKS]; renderAll(); }
+function resetTasks() {
+  localStorage.removeItem(KEY);
+  tasks = [...INIT_TASKS];
+  renderAll();
+}
 
 function downloadIcs() {
   const ranked = getRanked();
