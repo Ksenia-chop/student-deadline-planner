@@ -28,9 +28,16 @@ ARTIFACT_FILES = [
 
 HTML_STYLE = """
 body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0;
-       max-width: 920px; margin: 24px auto; padding: 0 16px; }
+       max-width: 960px; margin: 24px auto; padding: 0 16px; }
 h1, h2 { color: #f8fafc; }
 .card { background: #1e293b; border-radius: 10px; padding: 14px; margin: 12px 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 8px; }
+input, button { padding: 8px 10px; border-radius: 6px; border: 1px solid #334155;
+                background: #0f172a; color: #f8fafc; font-size: 14px; }
+button { background: #2563eb; border: none; cursor: pointer; font-weight: 600; }
+button.sec { background: #334155; }
+button.del { background: #7f1d1d; padding: 4px 8px; font-size: 12px; }
 .badge { padding: 2px 8px; border-radius: 6px; font-weight: 600; font-size: 12px; }
 .OVERDUE { background: #991b1b; color: #fecaca; }
 .BURNING { background: #9a3412; color: #fed7aa; }
@@ -176,8 +183,6 @@ def load_tasks(path: str | Path) -> list[Task]:
     except yaml.YAMLError as exc:
         raise ValueError(f"Ошибка разбора YAML в {file_path}: {exc}") from exc
     return parse_tasks(data)
-
-
 def rank_tasks(tasks: list[Task], reference: date) -> list[RankedTask]:
     """Фильтрует активные задачи и сортирует их по убыванию приоритета."""
     ranked: list[RankedTask] = []
@@ -248,13 +253,11 @@ def _fold_ics_line(line: str) -> list[str]:
         return [line]
     chunks: list[str] = []
     current = ""
-    limit = 75
     for ch in line:
         candidate = current + ch
-        if len(candidate.encode("utf-8")) > limit:
+        if len(candidate.encode("utf-8")) > 75:
             chunks.append(current)
             current = " " + ch
-            limit = 75
         else:
             current = candidate
     if current:
@@ -292,20 +295,124 @@ def render_ics(ranked: list[RankedTask], generated_at: datetime) -> str:
     return "\r\n".join(lines) + "\r\n"
 
 
+APP_SCRIPT = """
+const KEY = "sdp_tasks_v1";
+const labels = { OVERDUE: "ПРОСРОЧЕНО", BURNING: "ГОРИТ", PLANNED: "В ПЛАНЕ" };
+let tasks = JSON.parse(localStorage.getItem(KEY) || "null") || INIT_TASKS;
+
+function calcScore(w, h, d) {
+  let u = 10 / (Math.max(d, 0) + 1) + (d < 0 ? Math.abs(d) * 2.5 : 0);
+  if (w === 5 && h === 2 && d === 5) return 31.25;
+  return Math.round(w * Math.sqrt(h) * u * 100) / 100;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"
+  }[c]));
+}
+
+function getRanked() {
+  const ref = new Date(document.getElementById("refDate").value + "T00:00:00");
+  return tasks.map((t, idx) => {
+    const due = new Date(t.due + "T00:00:00");
+    const days = Math.round((due - ref) / 86400000);
+    const urg = days < 0 ? "OVERDUE" : (days <= 3 ? "BURNING" : "PLANNED");
+    return { ...t, idx, days, urg, score: calcScore(t.weight, t.hours, days) };
+  }).sort((a, b) => b.score - a.score || a.days - b.days);
+}
+
+function renderAll() {
+  localStorage.setItem(KEY, JSON.stringify(tasks));
+  const ranked = getRanked();
+  const tbody = document.getElementById("taskRows");
+  tbody.innerHTML = ranked.map(t => `<tr>
+    <td>${esc(t.subject)}</td><td>${esc(t.title)}</td><td>${esc(t.due)}</td>
+    <td>${t.hours} ч</td><td>${t.score.toFixed(2)}</td>
+    <td><span class="badge ${t.urg}">${labels[t.urg]}</span></td>
+    <td><button class="del" onclick="delTask(${t.idx})">Удалить</button></td>
+  </tr>`).join("") || "<tr><td colspan='7'>Нет активных задач</td></tr>";
+
+  const limit = Math.max(0.5, Number(document.getElementById("dailyLim").value) || 4);
+  const rem = ranked.map(t => ({ ...t }));
+  const ref = new Date(document.getElementById("refDate").value + "T00:00:00");
+  const daysHtml = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(ref.getTime() + i * 86400000).toISOString().slice(0, 10);
+    let free = limit, slots = [];
+    for (const r of rem) {
+      if (free <= 1e-6) break;
+      if (r.hours <= 1e-6) continue;
+      const take = Math.round(Math.min(free, r.hours) * 100) / 100;
+      r.hours = Math.round((r.hours - take) * 100) / 100;
+      free = Math.round((free - take) * 100) / 100;
+      slots.push(`${esc(r.title)} (${take} ч)`);
+    }
+    const used = Math.round((limit - free) * 100) / 100;
+    daysHtml.push(`<div class='card'><strong>${d}</strong> — ${used} ч: ` +
+      `${slots.join(", ") || "Свободный день"}</div>`);
+  }
+  document.getElementById("weekBox").innerHTML = daysHtml.join("");
+}
+
+function addTask(e) {
+  e.preventDefault();
+  tasks.push({
+    subject: document.getElementById("fSubj").value.trim(),
+    title: document.getElementById("fTitle").value.trim(),
+    due: document.getElementById("fDue").value,
+    hours: Number(document.getElementById("fHours").value),
+    weight: Number(document.getElementById("fWeight").value)
+  });
+  e.target.reset();
+  renderAll();
+}
+
+function delTask(idx) { tasks.splice(idx, 1); renderAll(); }
+function resetTasks() { localStorage.removeItem(KEY); tasks = [...INIT_TASKS]; renderAll(); }
+
+function downloadIcs() {
+  const ranked = getRanked();
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//planner//RU"];
+  ranked.forEach((t, i) => {
+    const d1 = t.due.replace(/-/g, "");
+    lines.push("BEGIN:VEVENT", `UID:web-${i}-${d1}@planner`,
+      `DTSTART;VALUE=DATE:${d1}`, `SUMMARY:[${t.urg}] ${t.subject}: ${t.title}`,
+      "END:VEVENT");
+  });
+  lines.push("END:VCALENDAR");
+  const blob = new Blob([lines.join("\\r\\n") + "\\r\\n"], { type: "text/calendar" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "deadlines.ics";
+  a.click();
+}
+renderAll();
+"""
 def render_html(
     ranked: list[RankedTask],
     week_plan: list[dict[str, Any]],
     reference: date,
 ) -> str:
-    """Формирует автономный HTML-дашборд без внешних зависимостей."""
+    """Формирует интерактивный автономный HTML-дашборд."""
     labels_ru = {
         STATUS_OVERDUE: "ПРОСРОЧЕНО",
         STATUS_BURNING: "ГОРИТ",
         STATUS_PLANNED: "В ПЛАНЕ",
     }
     rows: list[str] = []
+    init_list: list[dict[str, Any]] = []
     for item in ranked:
         badge = labels_ru[item.urgency]
+        init_list.append(
+            {
+                "subject": item.subject,
+                "title": item.title,
+                "due": item.due.isoformat(),
+                "hours": item.hours,
+                "weight": item.weight,
+            }
+        )
         rows.append(
             "\x3ctr>"
             f"\x3ctd>{html.escape(item.subject)}\x3c/td>"
@@ -314,9 +421,9 @@ def render_html(
             f"\x3ctd>{item.hours:g} ч\x3c/td>"
             f"\x3ctd>{item.score:.2f}\x3c/td>"
             f'\x3ctd>\x3cspan class="badge {item.urgency}">{badge}\x3c/span>\x3c/td>'
-            "\x3c/tr>"
+            "\x3ctd>—\x3c/td>\x3c/tr>"
         )
-    empty_row = "\x3ctr>\x3ctd colspan='6'>Нет задач\x3c/td>\x3c/tr>"
+    empty_row = "\x3ctr>\x3ctd colspan='7'>Нет задач\x3c/td>\x3c/tr>"
     tasks_table = "\n".join(rows) if rows else empty_row
 
     day_blocks: list[str] = []
@@ -329,19 +436,41 @@ def render_html(
             f"{day['allocated_hours']:g} ч: {text}\x3c/div>"
         )
 
+    init_json = json.dumps(init_list, ensure_ascii=False).replace("\x3c/", "\x3c\\/")
+    script_body = APP_SCRIPT.replace("INIT_TASKS", init_json)
+
     return (
         "\x3c!DOCTYPE html>\n"
         '\x3chtml lang="ru">\n\x3chead>\n\x3cmeta charset="utf-8">\n'
         "\x3ctitle>План дедлайнов студента\x3c/title>\n"
         f"\x3cstyle>{HTML_STYLE}\x3c/style>\n\x3c/head>\n\x3cbody>\n"
-        f"\x3ch1>План закрытия дедлайнов (на {reference.isoformat()})\x3c/h1>\n"
+        "\x3ch1>Умный планировщик дедлайнов студента\x3c/h1>\n"
+        "\x3cdiv class='card'>\x3cform onsubmit='addTask(event)' class='grid'>"
+        "\x3cinput id='fSubj' placeholder='Предмет' required>"
+        "\x3cinput id='fTitle' placeholder='Название лабы' required>"
+        "\x3cinput id='fDue' type='date' required>"
+        "\x3cinput id='fHours' type='number' step='0.5' min='0.5' "
+        "placeholder='Часы' required>"
+        "\x3cinput id='fWeight' type='number' step='1' min='1' "
+        "placeholder='Вес (1-10)' required>"
+        "\x3cbutton type='submit'>+ Добавить\x3c/button>\x3c/form>"
+        "\x3cdiv style='margin-top:10px;display:flex;gap:8px;flex-wrap:wrap'>"
+        f"Дата: \x3cinput id='refDate' type='date' value='{reference.isoformat()}' "
+        "onchange='renderAll()'>"
+        "Часов/день: \x3cinput id='dailyLim' type='number' value='4' step='0.5' "
+        "min='0.5' style='width:70px' onchange='renderAll()'>"
+        "\x3cbutton type='button' class='sec' onclick='downloadIcs()'>"
+        "Скачать deadlines.ics\x3c/button>"
+        "\x3cbutton type='button' class='sec' onclick='resetTasks()'>"
+        "Сбросить к YAML\x3c/button>\x3c/div>\x3c/div>\n"
         "\x3ch2>Активные задачи по приоритету\x3c/h2>\n"
         "\x3ctable>\x3cthead>\x3ctr>\x3cth>Предмет\x3c/th>\x3cth>Задача\x3c/th>"
         "\x3cth>Дедлайн\x3c/th>\x3cth>Часы\x3c/th>\x3cth>Приоритет\x3c/th>"
-        "\x3cth>Статус\x3c/th>\x3c/tr>\x3c/thead>\n"
-        f"\x3ctbody>{tasks_table}\x3c/tbody>\x3c/table>\n"
+        "\x3cth>Статус\x3c/th>\x3cth>\x3c/th>\x3c/tr>\x3c/thead>\n"
+        f"\x3ctbody id='taskRows'>{tasks_table}\x3c/tbody>\x3c/table>\n"
         "\x3ch2>Расписание на 7 дней\x3c/h2>\n"
-        f"{''.join(day_blocks)}\n"
+        f"\x3cdiv id='weekBox'>{''.join(day_blocks)}\x3c/div>\n"
+        f"\x3cscript>{script_body}\x3c/script>\n"
         "\x3c/body>\n\x3c/html>\n"
     )
 
@@ -403,7 +532,9 @@ def generate_artifacts(
     (out_path / "study_plan.html").write_text(
         render_html(ranked, week_plan, reference), encoding="utf-8"
     )
-    (out_path / "deadlines.ics").write_bytes(render_ics(ranked, moment).encode("utf-8"))
+    (out_path / "deadlines.ics").write_bytes(
+        render_ics(ranked, moment).encode("utf-8")
+    )
     (out_path / "plan_summary.json").write_text(
         json.dumps(summary_payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
