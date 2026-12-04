@@ -112,6 +112,10 @@ def _parse_due(value: Any) -> date:
     raise ValueError(f"Неподдерживаемый тип даты: {value!r}")
 
 
+def _is_number(value: Any) -> bool:
+    return not isinstance(value, bool) and isinstance(value, int | float)
+
+
 def parse_tasks(payload: Any) -> list[Task]:
     """Валидирует структуру словаря из YAML и возвращает список задач."""
     if not isinstance(payload, dict) or "tasks" not in payload:
@@ -132,12 +136,12 @@ def parse_tasks(payload: Any) -> list[Task]:
         subject = str(item["subject"]).strip()
         title = str(item["title"]).strip()
         if not subject or not title:
-            raise ValueError(f"В задаче #{idx} поля subject и title не могут быть пустыми")
+            raise ValueError(f"Задача #{idx}: subject и title не могут быть пустыми")
 
         due = _parse_due(item["due"])
-        if isinstance(item["hours"], bool) or not isinstance(item["hours"], int | float):
+        if not _is_number(item["hours"]):
             raise ValueError(f"Поле 'hours' в задаче #{idx} должно быть числом")
-        if isinstance(item["weight"], bool) or not isinstance(item["weight"], int | float):
+        if not _is_number(item["weight"]):
             raise ValueError(f"Поле 'weight' в задаче #{idx} должно быть числом")
 
         hours = float(item["hours"])
@@ -172,8 +176,6 @@ def load_tasks(path: str | Path) -> list[Task]:
     except yaml.YAMLError as exc:
         raise ValueError(f"Ошибка разбора YAML в {file_path}: {exc}") from exc
     return parse_tasks(data)
-
-
 def rank_tasks(tasks: list[Task], reference: date) -> list[RankedTask]:
     """Фильтрует активные задачи и сортирует их по убыванию приоритета."""
     ranked: list[RankedTask] = []
@@ -303,134 +305,40 @@ def render_html(
     for item in ranked:
         badge = labels_ru[item.urgency]
         rows.append(
-            "<tr>"
-            f"<td>{html.escape(item.subject)}</td>"
-f"{html.escape(item.title)}"
-f"{item.due.isoformat()}"
-f"{item.hours:g} ч"
-f"{item.score:.2f}"
-f'{badge}'
-""
-)
-tasks_table = "\n".join(rows) if rows else "Нет задач"
-day_blocks: list[str] = []
-for day in week_plan:
-items_html = ", ".join(
-f"{html.escape(slot['title'])} ({slot['hours']:g} ч)"
-for slot in day["tasks"]
-)
-text = items_html or "Свободный день"
-day_blocks.append(
-f"{day['date']} — "
-f"{day['allocated_hours']:g} ч: {text}"
-)
-return (
-"\n"
-'\n\n\n'
-"План дедлайнов студента\n"
-f"{HTML_STYLE}\n\n\n"
-f"План закрытия дедлайнов (на {reference.isoformat()})\n"
-"Активные задачи по приоритету\n"
-"ПредметЗадачаДедлайн"
-"ЧасыПриоритетСтатус\n"
-f"{tasks_table}\n"
-"Расписание на 7 дней\n"
-f"{''.join(day_blocks)}\n"
-"\n\n"
-)
-def generate_artifacts(
-tasks: list[Task],
-output_dir: str | Path,
-today: date | None = None,
-generated_at: datetime | None = None,
-daily_hours: float = DEFAULT_DAILY_HOURS,
-) -> dict[str, Any]:
-"""Считает план и записывает четыре артефакта в output_dir."""
-moment = (generated_at or datetime.now(UTC)).astimezone(UTC)
-reference = today or date.today()
-ranked = rank_tasks(tasks, reference)
-week_plan = build_week_plan(ranked, reference, daily_hours=daily_hours)
-out_path = Path(output_dir)
-out_path.mkdir(parents=True, exist_ok=True)
-status_counts = {
-STATUS_OVERDUE: sum(1 for item in ranked if item.urgency == STATUS_OVERDUE),
-STATUS_BURNING: sum(1 for item in ranked if item.urgency == STATUS_BURNING),
-STATUS_PLANNED: sum(1 for item in ranked if item.urgency == STATUS_PLANNED),
-}
-summary_payload: dict[str, Any] = {
-"project": PROJECT_NAME,
-"generated_at": moment.isoformat(timespec="seconds").replace("+00:00", "Z"),
-"reference_date": reference.isoformat(),
-"task_count": len(tasks),
-"active_task_count": len(ranked),
-"status_counts": status_counts,
-"tasks": [
-{
-"subject": item.subject,
-"title": item.title,
-"due": item.due.isoformat(),
-"days_left": item.days_left,
-"hours": item.hours,
-"weight": item.weight,
-"score": item.score,
-"urgency": item.urgency,
-}
-for item in ranked
-],
-"week_plan": week_plan,
-}
-manifest_payload: dict[str, Any] = {
-"project": PROJECT_NAME,
-"generated_at": summary_payload["generated_at"],
-"reference_date": reference.isoformat(),
-"task_count": len(tasks),
-"active_task_count": len(ranked),
-"files": list(ARTIFACT_FILES),
-}
-(out_path / "study_plan.html").write_text(
-render_html(ranked, week_plan, reference), encoding="utf-8"
-)
-(out_path / "deadlines.ics").write_bytes(
-render_ics(ranked, moment).encode("utf-8")
-)
-(out_path / "plan_summary.json").write_text(
-json.dumps(summary_payload, ensure_ascii=False, indent=2) + "\n",
-encoding="utf-8",
-)
-(out_path / "manifest.json").write_text(
-json.dumps(manifest_payload, ensure_ascii=False, indent=2) + "\n",
-encoding="utf-8",
-)
-return manifest_payload
-def main(argv: list[str] | None = None) -> int:
-"""Точка входа CLI."""
-parser = argparse.ArgumentParser(description="Планировщик студенческих дедлайнов")
-parser.add_argument("--input", required=True, help="Путь к YAML со списком задач")
-parser.add_argument("--output", required=True, help="Каталог для артефактов")
-parser.add_argument("--today", default=None, help="Опорная дата YYYY-MM-DD")
-parser.add_argument(
-"--daily-hours",
-type=float,
-default=DEFAULT_DAILY_HOURS,
-help="Максимум учебных часов в день",
-)
-args = parser.parse_args(argv)
-try:
-reference = date.fromisoformat(args.today) if args.today else date.today()
-tasks = load_tasks(args.input)
-manifest = generate_artifacts(
-tasks,
-args.output,
-today=reference,
-daily_hours=args.daily_hours,
-)
-except ValueError as exc:
-print(f"ОШИБКА: {exc}", file=sys.stderr)
-return 1
-print(
-f"[{PROJECT_NAME}] Сгенерировано файлов: {len(manifest['files'])} "
-f"(всего задач: {manifest['task_count']}, активных: {manifest['active_task_count']})"
-)
-return 0
-if name == "main":
-raise SystemExit(main())
+            "\x3ctr>"
+            f"\x3ctd>{html.escape(item.subject)}\x3c/td>"
+            f"\x3ctd>{html.escape(item.title)}\x3c/td>"
+            f"\x3ctd>{item.due.isoformat()}\x3c/td>"
+            f"\x3ctd>{item.hours:g} ч\x3c/td>"
+            f"\x3ctd>{item.score:.2f}\x3c/td>"
+            f'\x3ctd>\x3cspan class="badge {item.urgency}">{badge}\x3c/span>\x3c/td>'
+            "\x3c/tr>"
+        )
+    empty_row = "\x3ctr>\x3ctd colspan='6'>Нет задач\x3c/td>\x3c/tr>"
+    tasks_table = "\n".join(rows) if rows else empty_row
+
+    day_blocks: list[str] = []
+    for day in week_plan:
+        slots = day["tasks"]
+        parts = [f"{html.escape(s['title'])} ({s['hours']:g} ч)" for s in slots]
+        text = ", ".join(parts) if parts else "Свободный день"
+        day_blocks.append(
+            f"\x3cdiv class='card'>\x3cstrong>{day['date']}\x3c/strong> — "
+            f"{day['allocated_hours']:g} ч: {text}\x3c/div>"
+        )
+
+    return (
+        "\x3c!DOCTYPE html>\n"
+        '\x3chtml lang="ru">\n\x3chead>\n\x3cmeta charset="utf-8">\n'
+        "\x3ctitle>План дедлайнов студента\x3c/title>\n"
+        f"\x3cstyle>{HTML_STYLE}\x3c/style>\n\x3c/head>\n\x3cbody>\n"
+        f"\x3ch1>План закрытия дедлайнов (на {reference.isoformat()})\x3c/h1>\n"
+        "\x3ch2>Активные задачи по приоритету\x3c/h2>\n"
+        "\x3ctable>\x3cthead>\x3ctr>\x3cth>Предмет\x3c/th>\x3cth>Задача\x3c/th>"
+        "\x3cth>Дедлайн\x3c/th>\x3cth>Часы\x3c/th>\x3cth>Приоритет\x3c/th>"
+        "\x3cth>Статус\x3c/th>\x3c/tr>\x3c/thead>\n"
+        f"\x3ctbody>{tasks_table}\x3c/tbody>\x3c/table>\n"
+        "\x3ch2>Расписание на 7 дней\x3c/h2>\n"
+        f"{''.join(day_blocks)}\n"
+        "\x3c/body>\n\x3c/html>\n"
+    )
