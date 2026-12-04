@@ -1,1 +1,68 @@
+# Учебные дедлайны студента.
+# Поля задачи:
+#   subject — дисциплина;
+#   title   — название лабораторной/работы;
+#   due     — дата сдачи в формате YYYY-MM-DD;
+#   hours   — оценка трудоёмкости в часах (строго больше 0);
+#   weight  — важность/вес в баллах (строго больше 0);
+#   status  — todo (в работе) или done (закрыто).
+#
+# Даты подобраны так, чтобы в демо-запуске были видны все три статуса:
+# OVERDUE (просрочено), BURNING (горит, <= 3 дней) и PLANNED (в плане).
 
+tasks:
+  - subject: "Математический анализ"
+    title: "Лабораторная работа №5: кратные интегралы"
+    due: "2026-11-28"
+    hours: 6
+    weight: 9
+    status: todo
+
+  - subject: "Физика"
+    title: "Отчёт по лабораторной «Оптика»"
+    due: "2026-12-05"
+    hours: 4
+    weight: 7
+    status: todo
+
+  - subject: "Программирование на Python"
+    title: "Индивидуальный проект: трекер дедлайнов"
+    due: "2026-12-07"
+    hours: 10
+    weight: 10
+    status: todo
+
+  - subject: "Английский язык"
+    title: "Эссе «Academic Writing»"
+    due: "2026-12-10"
+    hours: 3
+    weight: 5
+    status: todo
+
+  - subject: "Базы данных"
+    title: "Курсовая работа: проектирование схемы"
+    due: "2026-12-12"
+    hours: 12
+    weight: 9
+    status: todo
+
+  - subject: "Теория вероятностей"
+    title: "Домашнее задание №3"
+    due: "2026-12-18"
+    hours: 5
+    weight: 6
+    status: todo
+
+  - subject: "История"
+    title: "Реферат по теме «Реформы XX века»"
+    due: "2026-11-20"
+    hours: 4
+    weight: 4
+    status: done
+
+  - subject: "Философия"
+    title: "Конспект семинара"
+    due: "2027-01-15"
+    hours: 2
+    weight: 3
+    status: todo
