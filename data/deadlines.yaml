@@ -12,57 +12,36 @@
 
 tasks:
   - subject: "Математический анализ"
-    title: "Лабораторная работа №5: кратные интегралы"
-    due: "2026-11-28"
-    hours: 6
+    title: "дз с графиками"
+    due: "2026-12-18"
+    hours: 3
     weight: 9
     status: todo
 
-  - subject: "Физика"
-    title: "Отчёт по лабораторной «Оптика»"
+  - subject: "алгебра, геометрия"
+    title: "кр №2"
     due: "2026-12-05"
     hours: 4
     weight: 7
-    status: todo
+    status: done
 
-  - subject: "Программирование на Python"
+  - subject: "Программирование"
     title: "Индивидуальный проект: трекер дедлайнов"
     due: "2026-12-07"
     hours: 10
     weight: 10
-    status: todo
+    status: done
 
   - subject: "Английский язык"
-    title: "Эссе «Academic Writing»"
+    title: "нтк"
     due: "2026-12-10"
     hours: 3
     weight: 5
     status: todo
 
-  - subject: "Базы данных"
-    title: "Курсовая работа: проектирование схемы"
+  - subject: "орг"
+    title: "преза"
     due: "2026-12-12"
     hours: 12
     weight: 9
-    status: todo
-
-  - subject: "Теория вероятностей"
-    title: "Домашнее задание №3"
-    due: "2026-12-18"
-    hours: 5
-    weight: 6
-    status: todo
-
-  - subject: "История"
-    title: "Реферат по теме «Реформы XX века»"
-    due: "2026-11-20"
-    hours: 4
-    weight: 4
-    status: done
-
-  - subject: "Философия"
-    title: "Конспект семинара"
-    due: "2027-01-15"
-    hours: 2
-    weight: 3
     status: todo
